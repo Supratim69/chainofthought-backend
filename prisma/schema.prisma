@@ -1,0 +1,152 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String    @id @db.VarChar(64)
+  displayName String?   @db.VarChar(100)
+  avatarUrl   String?   @db.VarChar(500)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  isDeleted   Boolean   @default(false)
+
+  GamePlayer  GamePlayer[]
+  Prompt      Prompt[]
+  Guess       Guess[]
+  hostedRooms Room[]       @relation("RoomHost")
+
+  @@index([isDeleted])
+  @@index([deletedAt])
+}
+
+model Room {
+  id         String   @id @default(uuid())
+  hostUserId String?  @db.VarChar(64)
+  isPrivate  Boolean  @default(false)
+  joinCode   String?  @unique @db.VarChar(10)
+  maxPlayers Int      @default(8)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  hostUser User?  @relation("RoomHost", fields: [hostUserId], references: [id], onDelete: SetNull)
+  games    Game[]
+
+  @@index([hostUserId])
+  @@index([joinCode])
+}
+
+enum GameStatus {
+  PENDING
+  ACTIVE
+  FINISHED
+  CANCELLED
+}
+
+model Game {
+  id         String     @id @default(uuid())
+  roomId     String
+  startedAt  DateTime?
+  finishedAt DateTime?
+  status     GameStatus @default(PENDING)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  players GamePlayer[]
+  rounds  Round[]
+  Room    Room         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([status])
+}
+
+model GamePlayer {
+  id       String   @id @default(uuid())
+  gameId   String
+  userId   String?  @db.VarChar(64)
+  joinedAt DateTime @default(now())
+  score    Int      @default(0)
+
+  Game Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  User User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([gameId, userId])
+  @@index([userId])
+  @@index([gameId])
+}
+
+model Round {
+  id         String   @id @default(uuid())
+  gameId     String
+  roundIndex Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  prompts Prompt[]
+  guesses Guess[]
+  Game    Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, roundIndex])
+  @@index([gameId])
+}
+
+model Prompt {
+  id         String   @id @default(uuid())
+  roundId    String
+  userId     String?  @db.VarChar(64)
+  text       String   @db.VarChar(1000)
+  isOriginal Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  flagged    Boolean  @default(false)
+
+  Round Round  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  User  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  Image Image?
+
+  @@index([roundId])
+  @@index([userId])
+}
+
+model Image {
+  id        String   @id @default(uuid())
+  promptId  String?  @unique
+  s3Url     String   @db.VarChar(1000)
+  width     Int?
+  height    Int?
+  modelName String?  @db.VarChar(100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  Prompt Prompt? @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@index([promptId])
+}
+
+model Guess {
+  id        String   @id @default(uuid())
+  roundId   String
+  userId    String?  @db.VarChar(64)
+  text      String   @db.VarChar(500)
+  score     Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  Round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  User  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([roundId])
+  @@index([userId])
+  @@index([roundId, userId])
+}
